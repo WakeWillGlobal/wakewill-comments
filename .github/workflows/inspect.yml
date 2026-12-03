@@ -1,0 +1,39 @@
+# Automatically inspect new reader comments before they are published.
+# A comment is written to pending/ by the blog's submit endpoint. This workflow
+# checks it for unsafe links, spam and markup, then moves it to approved/ (which
+# the blog displays) or rejected/. Nothing is published until it passes here.
+name: Inspect comments
+
+on:
+  push:
+    paths:
+      - "pending/**"
+  workflow_dispatch:
+  schedule:
+    - cron: "*/10 * * * *"   # safety net: catch anything missed
+
+permissions:
+  contents: write
+
+concurrency:
+  group: inspect-comments
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run inspection
+        run: python3 -I inspect_comment.py
+      - name: Commit decisions
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "wakewill-comments-bot"
+            git config user.email "bot@users.noreply.github.com"
+            git add -A
+            git commit -m "comments: inspect pending (auto)"
+            git push
+          else
+            echo "No changes to commit."
+          fi
